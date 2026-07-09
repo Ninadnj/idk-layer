@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>IDK Layer — hallucination, priced</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>IDK&nbsp;Layer</h1>
+      <span class="tagline">permission to not know · phantom tool-call guard</span>
+    </div>
+    <div class="controls">
+      <div class="replay-box">
+        <select id="log-select" title="Saved session logs"></select>
+        <button id="replay-btn">▶ Replay</button>
+      </div>
+      <label class="guard-switch" title="Toggle guard mode">
+        <span id="guard-label" class="guard-label off">GUARD&nbsp;OFF</span>
+        <input type="checkbox" id="guard-toggle" />
+        <span class="slider"></span>
+      </label>
+    </div>
+  </header>
+
+  <section class="counters">
+    <div class="counter">
+      <div class="value" id="c-total">0</div>
+      <div class="label">total tokens</div>
+    </div>
+    <div class="counter wasted">
+      <div class="value" id="c-wasted">0</div>
+      <div class="label">wasted tokens</div>
+    </div>
+    <div class="counter money">
+      <div class="value" id="c-burned">$0.0000</div>
+      <div class="label">money burned</div>
+      <div class="sub" id="c-cost">total spend $0.0000</div>
+    </div>
+  </section>
+
+  <main>
+    <section class="panel feed-panel">
+      <h2 id="session-title">Event feed — waiting for a session…</h2>
+      <ul id="feed"></ul>
+    </section>
+
+    <section class="panel compare-panel">
+      <h2>Guard OFF vs ON</h2>
+      <div id="comparison"><p class="hint">Run the same scenario in both modes to compare.</p></div>
+    </section>
+  </main>
+
+  <div id="replay-badge" hidden>REPLAY</div>
+
+  <script src="app.js"></script>
+</body>
+</html>

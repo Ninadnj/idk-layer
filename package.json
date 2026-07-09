@@ -1,0 +1,14 @@
+{
+  "name": "idk-layer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Guard proxy that catches phantom tool calls and prices hallucination in real time",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node proxy/server.js",
+    "scenario:a": "node agent/run.js a",
+    "scenario:b": "node agent/run.js b",
+    "scenario:c": "node agent/run.js c",
+    "replay": "node proxy/replay-cli.js"
+  }
+}
