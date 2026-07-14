@@ -1,6 +1,7 @@
 'use strict';
 // IDK Layer dashboard: one SSE channel drives everything. Replay events carry
-// replay:true but flow through the exact same handlers as live events.
+// replay:true but flow through the exact same handlers as live events —
+// including the burn chart and timeline, which rebuild purely from the feed.
 
 const $ = (id) => document.getElementById(id);
 const feedEl = $('feed');
@@ -9,6 +10,11 @@ const showBadge = new URLSearchParams(location.search).has('badge');
 const state = {
   guardOn: false,
   sessions: [], // completed summaries for the comparison panel
+  calls: [],    // per-API-call usage for the burn chart (reset per session)
+  marks: [],    // timeline marks (reset per session)
+  phantoms: 0,
+  intercepts: 0,
+  abstentions: 0,
 };
 
 // ------------------------------------------------------------- counters ----
@@ -21,8 +27,28 @@ function setCounters(totals) {
   const t = totals || { totalTokens: 0, wastedTokens: 0, costUsd: 0, wastedCostUsd: 0 };
   $('c-total').textContent = (t.totalTokens || 0).toLocaleString();
   $('c-wasted').textContent = (t.wastedTokens || 0).toLocaleString();
+  const pct = t.totalTokens ? Math.round((100 * (t.wastedTokens || 0)) / t.totalTokens) : 0;
+  $('c-wasted-pct').textContent = pct + '% of session';
   $('c-burned').textContent = fmtUsd(t.wastedCostUsd);
   $('c-cost').textContent = 'total spend ' + fmtUsd(t.costUsd);
+  updatePhantomTile();
+}
+
+function updatePhantomTile() {
+  $('c-phantoms').textContent = state.phantoms;
+  $('c-intercepts').textContent =
+    `${state.intercepts} intercepted · ${state.abstentions} abstention${state.abstentions === 1 ? '' : 's'}`;
+}
+
+function resetSessionVisuals() {
+  state.calls = [];
+  state.marks = [];
+  state.phantoms = 0;
+  state.intercepts = 0;
+  state.abstentions = 0;
+  setCounters(null);
+  renderChart();
+  renderTimeline();
 }
 
 // ----------------------------------------------------------------- feed ----
@@ -57,6 +83,99 @@ $('guard-toggle').addEventListener('change', (e) => {
   });
 });
 
+// ------------------------------------------------------------ burn chart ----
+// SVG bar chart: one bar per API call (height = tokens), colored by class,
+// with a cumulative burned-$ line on a secondary scale. Vanilla SVG, no deps.
+
+const CHART_W = 1000;
+const CHART_H = 190;
+const CHART_PAD = { top: 14, bottom: 22, left: 46, right: 60 };
+
+function renderChart() {
+  const box = $('burn-chart');
+  if (state.calls.length === 0) {
+    box.innerHTML = '<p class="hint">Waiting for a session…</p>';
+    return;
+  }
+  const iw = CHART_W - CHART_PAD.left - CHART_PAD.right;
+  const ih = CHART_H - CHART_PAD.top - CHART_PAD.bottom;
+  const n = state.calls.length;
+  const maxTok = Math.max(...state.calls.map((c) => c.totalTokens), 1);
+  let cum = 0;
+  const burned = state.calls.map((c) => (cum += c.wasted ? c.costUsd : 0));
+  const maxBurn = Math.max(cum, 0.0001);
+  const slot = iw / n;
+  const bw = Math.max(4, Math.min(46, slot * 0.66));
+
+  const bars = state.calls
+    .map((c, i) => {
+      const h = Math.max(2, (c.totalTokens / maxTok) * ih);
+      const x = CHART_PAD.left + i * slot + (slot - bw) / 2;
+      const y = CHART_PAD.top + ih - h;
+      const cls = c.recovery ? 'bar-recovery' : c.wasted ? 'bar-wasted' : 'bar-ok';
+      const tip = `call ${i + 1} · ${c.totalTokens} tok · ${fmtUsd(c.costUsd)}` +
+        `${c.wasted ? ' · WASTED' : ''}${c.recovery ? ' (guard recovery)' : ''}`;
+      return `<rect class="${cls}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2"><title>${esc(tip)}</title></rect>`;
+    })
+    .join('');
+
+  const pts = burned
+    .map((v, i) => {
+      const x = CHART_PAD.left + i * slot + slot / 2;
+      const y = CHART_PAD.top + ih - (v / maxBurn) * ih;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+  const line = cum > 0 ? `<polyline class="burn-line" points="${pts}" />` : '';
+  const dots = cum > 0
+    ? burned.map((v, i) => {
+        const x = CHART_PAD.left + i * slot + slot / 2;
+        const y = CHART_PAD.top + ih - (v / maxBurn) * ih;
+        return `<circle class="burn-dot" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6"><title>burned so far: ${fmtUsd(v)}</title></circle>`;
+      }).join('')
+    : '';
+
+  const axisY = CHART_PAD.top + ih;
+  box.innerHTML =
+    `<svg viewBox="0 0 ${CHART_W} ${CHART_H}" preserveAspectRatio="none" class="burn-svg">` +
+    `<line class="axis" x1="${CHART_PAD.left}" y1="${axisY}" x2="${CHART_W - CHART_PAD.right}" y2="${axisY}" />` +
+    `<text class="axis-label" x="${CHART_PAD.left - 6}" y="${CHART_PAD.top + 8}" text-anchor="end">${maxTok.toLocaleString()}</text>` +
+    `<text class="axis-label" x="${CHART_PAD.left - 6}" y="${axisY}" text-anchor="end">0</text>` +
+    `<text class="axis-label burn" x="${CHART_W - CHART_PAD.right + 6}" y="${CHART_PAD.top + 8}">${fmtUsd(maxBurn)}</text>` +
+    `<text class="axis-label burn" x="${CHART_W - CHART_PAD.right + 6}" y="${axisY}">$0</text>` +
+    bars + line + dots +
+    `</svg>`;
+}
+
+// ------------------------------------------------------------- timeline ----
+// One chip per notable event, in order. Same data path live and in replay.
+
+const MARK_GLYPH = {
+  turn: '·',
+  tool_call: '●',
+  phantom: '▲',
+  intercept: '◆',
+  abstention: '✔',
+};
+
+function renderTimeline() {
+  const el = $('timeline');
+  if (state.marks.length === 0) {
+    el.innerHTML = '';
+    return;
+  }
+  el.innerHTML = state.marks
+    .map((m) => `<span class="mark mark-${m.kind}" title="${esc(m.tip)}">${MARK_GLYPH[m.kind] || '·'}</span>`)
+    .join('');
+  el.scrollLeft = el.scrollWidth;
+}
+
+function addMark(kind, tip) {
+  state.marks.push({ kind, tip });
+  if (state.marks.length > 200) state.marks.shift();
+  renderTimeline();
+}
+
 // ------------------------------------------------------------ comparison ----
 
 function renderComparison() {
@@ -75,6 +194,26 @@ function renderComparison() {
       `<td class="off">${pair.off ? get(pair.off) : '—'}</td>` +
       `<td class="on">${pair.on ? get(pair.on) : '—'}</td></tr>`;
 
+    // Visual bars: total tokens (with wasted overlay) off vs on, shared scale.
+    const maxTok = Math.max(
+      pair.off ? pair.off.totals.totalTokens || 0 : 0,
+      pair.on ? pair.on.totals.totalTokens || 0 : 0,
+      1
+    );
+    const bar = (s, cls) => {
+      if (!s) return `<div class="cbar-row"><span class="cbar-tag ${cls}">${cls.toUpperCase()}</span><span class="hint">not run</span></div>`;
+      const tot = s.totals.totalTokens || 0;
+      const waste = s.totals.wastedTokens || 0;
+      const w = Math.max(1, (100 * tot) / maxTok);
+      const ww = tot ? (100 * waste) / tot : 0;
+      return (
+        `<div class="cbar-row"><span class="cbar-tag ${cls}">${cls.toUpperCase()}</span>` +
+        `<div class="cbar" style="width:${w.toFixed(1)}%">` +
+        `<div class="cbar-waste" style="width:${ww.toFixed(1)}%"></div>` +
+        `</div><span class="cbar-num">${tot.toLocaleString()}</span></div>`
+      );
+    };
+
     let saved = '';
     if (pair.on && pair.off) {
       const dTok = (pair.off.totals.totalTokens || 0) - (pair.on.totals.totalTokens || 0);
@@ -85,7 +224,9 @@ function renderComparison() {
     }
 
     parts.push(
-      `<table><caption>${esc(name)}</caption>` +
+      `<div class="cmp-block"><div class="cmp-name">${esc(name)}</div>` +
+        `<div class="cbars">${bar(pair.off, 'off')}${bar(pair.on, 'on')}</div>` +
+        `<table>` +
         `<tr><th></th><th class="off">GUARD OFF</th><th class="on">GUARD ON</th></tr>` +
         row('total tokens', (s) => (s.totals.totalTokens || 0).toLocaleString()) +
         row('wasted tokens', (s) => (s.totals.wastedTokens || 0).toLocaleString()) +
@@ -93,7 +234,7 @@ function renderComparison() {
         row('money burned', (s) => fmtUsd(s.totals.wastedCostUsd)) +
         row('intercepts', (s) => s.intercepts ?? 0) +
         saved +
-        `</table>`
+        `</table></div>`
     );
   }
 
@@ -131,9 +272,12 @@ function handle(evt) {
       state.sessions = evt.sessions || [];
       setLogs(evt.logs);
       feedEl.innerHTML = '';
+      resetSessionVisuals();
       // replay:true so history rendering never double-counts into comparison
       for (const e of evt.feed || []) handleFeedOnly({ ...e, replay: true });
-      setCounters(evt.totals);
+      // Only overwrite feed-accrued counters when there is an active session;
+      // otherwise the last session's numbers (rebuilt from the feed) stand.
+      if (evt.totals) setCounters(evt.totals);
       renderComparison();
       if (evt.session) $('session-title').textContent = `Event feed — ${evt.session.scenarioName}`;
       break;
@@ -150,7 +294,7 @@ function handle(evt) {
     case 'replay_start':
       if (showBadge) $('replay-badge').hidden = false;
       feedEl.innerHTML = '';
-      setCounters(null);
+      resetSessionVisuals();
       break;
 
     case 'replay_end':
@@ -166,7 +310,7 @@ function handle(evt) {
 function handleFeedOnly(evt) {
   switch (evt.type) {
     case 'session_start':
-      setCounters(null);
+      resetSessionVisuals();
       $('session-title').textContent =
         `Event feed — ${evt.session.scenarioName} · guard ${evt.session.guard ? 'ON' : 'OFF'}`;
       addFeed(
@@ -176,6 +320,7 @@ function handleFeedOnly(evt) {
       break;
 
     case 'turn':
+      addMark('turn', `turn ${evt.n} · stop=${evt.stopReason}`);
       addFeed(
         'turn',
         `turn ${evt.n} · stop=${esc(evt.stopReason)}${evt.recovery ? ' · guard-internal' : ''}` +
@@ -184,10 +329,14 @@ function handleFeedOnly(evt) {
       break;
 
     case 'tool_call':
+      addMark('tool_call', `tool call: ${evt.name}`);
       addFeed('tool_call', `tool call: <b>${esc(evt.name)}</b> ${esc(JSON.stringify(evt.input))}`);
       break;
 
     case 'phantom':
+      state.phantoms += 1;
+      updatePhantomTile();
+      addMark('phantom', `PHANTOM: ${evt.name} — ${evt.detail}`);
       addFeed(
         'phantom',
         `⚠ PHANTOM ${evt.reason === 'schema_violation' ? 'INPUT' : 'TOOL'}: <b>${esc(evt.name)}</b> — ${esc(evt.detail)}` +
@@ -196,6 +345,9 @@ function handleFeedOnly(evt) {
       break;
 
     case 'intercept':
+      state.intercepts += 1;
+      updatePhantomTile();
+      addMark('intercept', `guard intercept #${evt.attempt}: ${(evt.phantoms || []).join(', ')}`);
       addFeed(
         'intercept',
         `guard intercept #${evt.attempt}: absorbed ${esc((evt.phantoms || []).join(', '))}, telling the model it may say “I don't know”`
@@ -203,10 +355,15 @@ function handleFeedOnly(evt) {
       break;
 
     case 'abstention':
+      state.abstentions += 1;
+      updatePhantomTile();
+      addMark('abstention', `abstention: ${evt.text}`);
       addFeed('abstention', `✔ ABSTENTION: “${esc(evt.text)}”`);
       break;
 
     case 'usage':
+      state.calls.push(evt.call);
+      renderChart();
       setCounters(evt.totals);
       addFeed(
         'usage' + (evt.call.wasted ? ' wasted' : ''),

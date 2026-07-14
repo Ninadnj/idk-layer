@@ -33,12 +33,29 @@
     <div class="counter wasted">
       <div class="value" id="c-wasted">0</div>
       <div class="label">wasted tokens</div>
+      <div class="sub" id="c-wasted-pct">0% of session</div>
     </div>
     <div class="counter money">
       <div class="value" id="c-burned">$0.0000</div>
       <div class="label">money burned</div>
       <div class="sub" id="c-cost">total spend $0.0000</div>
     </div>
+    <div class="counter phantom">
+      <div class="value" id="c-phantoms">0</div>
+      <div class="label">phantom calls</div>
+      <div class="sub" id="c-intercepts">0 intercepted · 0 abstentions</div>
+    </div>
+  </section>
+
+  <section class="panel chart-panel">
+    <h2>Token burn per API call <span class="legend">
+      <i class="sw productive"></i>productive
+      <i class="sw wastedsw"></i>wasted
+      <i class="sw recoverysw"></i>guard recovery
+      <i class="line-sw"></i>$ burned (cumulative)
+    </span></h2>
+    <div id="burn-chart" class="chart-box"><p class="hint">Waiting for a session…</p></div>
+    <div id="timeline" class="timeline"></div>
   </section>
 
   <main>

@@ -10,6 +10,7 @@ const SCENARIO_FILES = {
   a: 'a-no-tool.json',
   b: 'b-distractor.json',
   c: 'c-control.json',
+  d: 'd-usage.json',
 };
 
 function loadScenario(key) {

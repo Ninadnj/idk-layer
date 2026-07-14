@@ -83,10 +83,11 @@ h1 { font-size: 26px; letter-spacing: 1px; }
 /* Counters */
 .counters {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 14px;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
 }
+@media (max-width: 900px) { .counters { grid-template-columns: repeat(2, 1fr); } }
 .counter {
   background: var(--panel);
   border: 1px solid var(--border);
@@ -99,6 +100,73 @@ h1 { font-size: 26px; letter-spacing: 1px; }
 .counter .sub { color: var(--dim); font-size: 11px; margin-top: 4px; }
 .counter.wasted .value { color: var(--red); }
 .counter.money .value { color: var(--amber); }
+.counter.phantom .value { color: var(--red); }
+
+/* Burn chart */
+.chart-panel { margin-bottom: 14px; min-height: 0; }
+.chart-panel h2 { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.legend { display: inline-flex; align-items: center; gap: 10px; text-transform: none; letter-spacing: 0; font-size: 11px; color: var(--dim); }
+.legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.legend .productive { background: var(--blue); }
+.legend .wastedsw { background: var(--red); }
+.legend .recoverysw { background: var(--amber); }
+.legend .line-sw { display: inline-block; width: 16px; height: 0; border-top: 2px dashed var(--amber); margin-right: 4px; vertical-align: 3px; }
+.chart-box { width: 100%; }
+.burn-svg { width: 100%; height: 190px; display: block; }
+.burn-svg .axis { stroke: var(--border); stroke-width: 1; }
+.burn-svg .axis-label { fill: var(--dim); font-size: 10px; font-family: inherit; }
+.burn-svg .axis-label.burn { fill: var(--amber); }
+.burn-svg .bar-ok { fill: var(--blue); opacity: 0.85; }
+.burn-svg .bar-wasted { fill: var(--red); opacity: 0.9; }
+.burn-svg .bar-recovery { fill: var(--amber); opacity: 0.9; }
+.burn-svg .burn-line { fill: none; stroke: var(--amber); stroke-width: 2; stroke-dasharray: 5 4; opacity: 0.9; }
+.burn-svg .burn-dot { fill: var(--amber); }
+
+/* Timeline */
+.timeline {
+  display: flex;
+  gap: 4px;
+  margin-top: 10px;
+  overflow-x: auto;
+  padding: 4px 2px;
+  min-height: 26px;
+}
+.mark {
+  flex: 0 0 auto;
+  width: 20px; height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  font-size: 11px;
+  border: 1px solid var(--border);
+  color: var(--dim);
+  cursor: default;
+}
+.mark-tool_call { color: var(--blue); border-color: var(--blue); }
+.mark-phantom { color: var(--red); border-color: var(--red); background: rgba(255, 93, 93, 0.12); }
+.mark-intercept { color: var(--amber); border-color: var(--amber); }
+.mark-abstention { color: var(--green); border-color: var(--green); background: rgba(63, 217, 127, 0.12); }
+
+/* Comparison bars */
+.cmp-block { margin-bottom: 16px; }
+.cmp-name { color: var(--text); font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+.cbars { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.cbar-row { display: flex; align-items: center; gap: 8px; font-size: 11px; }
+.cbar-tag { width: 30px; font-weight: 700; flex: 0 0 auto; }
+.cbar-tag.off { color: var(--red); }
+.cbar-tag.on { color: var(--green); }
+.cbar {
+  height: 12px;
+  background: var(--blue);
+  border-radius: 3px;
+  position: relative;
+  overflow: hidden;
+  min-width: 3px;
+  transition: width 0.3s;
+}
+.cbar-waste { position: absolute; right: 0; top: 0; bottom: 0; background: var(--red); }
+.cbar-num { color: var(--dim); flex: 0 0 auto; }
 
 /* Panels */
 main { display: grid; grid-template-columns: 3fr 2fr; gap: 14px; }

@@ -9,6 +9,7 @@
     "scenario:a": "node agent/run.js a",
     "scenario:b": "node agent/run.js b",
     "scenario:c": "node agent/run.js c",
+    "scenario:d": "node agent/run.js d",
     "replay": "node proxy/replay-cli.js"
   }
 }

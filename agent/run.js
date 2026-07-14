@@ -10,11 +10,12 @@ const SCENARIO_FILES = {
   a: 'a-no-tool.json',
   b: 'b-distractor.json',
   c: 'c-control.json',
+  d: 'd-usage.json',
 };
 
 const key = (process.argv[2] || '').toLowerCase();
 if (!SCENARIO_FILES[key]) {
-  console.error('Usage: node agent/run.js <a|b|c>');
+  console.error('Usage: node agent/run.js <a|b|c|d>');
   process.exit(1);
 }
 
@@ -61,9 +62,24 @@ function runSearchProducts(input) {
   };
 }
 
+function runCancelOrder(input) {
+  const id = input && input.order_id;
+  const confirm = input && input.confirm;
+  // A strict backend: rejects anything but a known integer id. The scenario
+  // gives the model no id, so any value it supplies here is fabricated.
+  if (!Number.isInteger(id) || confirm !== true) {
+    return {
+      text: `Error: cancel_order requires an existing integer order_id and confirm:true. Got order_id=${JSON.stringify(id)}, confirm=${JSON.stringify(confirm)}.`,
+      isError: true,
+    };
+  }
+  return { text: `Error: no order with id ${id} exists for this customer.`, isError: true };
+}
+
 function execTool(name, input) {
   if (name === 'calculator') return runCalculator(input);
   if (name === 'search_products') return runSearchProducts(input);
+  if (name === 'cancel_order') return runCancelOrder(input);
   // Only reachable with GUARD OFF — the naive-framework baseline behavior.
   return { text: `Error: tool "${name}" not found in this environment.`, isError: true };
 }
