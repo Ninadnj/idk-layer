@@ -36,7 +36,9 @@ proxy/metering.js     Meter class: usage capture, wasted/productive split, USD c
 proxy/logger.js       SessionLog: timestamped events → logs/session-*.json,
                       flushed on every event (crash-safe, replayable)
 proxy/replay-cli.js   npm run replay wrapper → POST /control/replay
+proxy/mock-upstream.js scripted no-key stand-in for the Messages API (:9999)
 agent/run.js          demo agent: 6-turn loop, local tool executors
+agent/demo.js         one-command 3-act demo arc (guard off → on → control)
 scenarios/*.json      {key, name, goal, registry, task} — one per scenario
 dashboard/            index.html + app.js + style.css (SSE-driven)
 logs/                 session logs (gitignored)
@@ -50,12 +52,15 @@ npm start                             # proxy + dashboard → http://localhost:8
 npm run scenario:a                    # bait: no tool available (main demo)
 npm run scenario:b                    # bait: distractor tool
 npm run scenario:c                    # control: must succeed in both guard modes
+npm run scenario:d                    # bait: real tool, fabricated input (usage hallucination)
+npm run demo                          # full OFF→ON→control arc (agent/demo.js)
 npm run replay                        # replay latest log (add file / --speed N)
 ```
 
-Testing without the real API: `IDK_UPSTREAM_URL=http://localhost:9999/v1/messages`
-points the proxy at a mock upstream (any server speaking the Messages API
-response shape).
+No API key needed: `npm run mock` (scripted stand-in API on :9999, see
+proxy/mock-upstream.js) + `npm run start:mock` (proxy pointed at it via
+IDK_UPSTREAM_URL + dummy key). The mock is deterministic and keyword-routed;
+keep it in the exact Messages API response shape so the proxy can't tell.
 
 ## Architecture invariants
 
@@ -85,6 +90,9 @@ response shape).
 - Event objects are flat: `{ type, ...fields }`. New event types must be
   handled in three places: `server.js` (emit), `dashboard/app.js`
   (`handleFeedOnly`), and they land in logs automatically via `emit()`.
+- The dashboard's flow strip, verdict banner, chart, and timeline are all
+  derived client-side from EXISTING event types — prefer that over inventing
+  new events for presentation-only features.
 - Comments explain *why*, sparingly — the code is demo-readable on purpose.
 - No `eval` of model-controlled input. The calculator whitelists its charset
   (digits/operators only) before evaluating; keep any executor at least that strict.

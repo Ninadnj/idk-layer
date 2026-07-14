@@ -47,6 +47,19 @@
     </div>
   </section>
 
+  <div id="verdict" hidden></div>
+
+  <section class="panel flow-panel">
+    <div class="flow">
+      <div class="node" id="node-agent">AGENT<span class="node-sub">6-turn loop</span></div>
+      <div class="lane" id="lane-a"></div>
+      <div class="node guard-node off" id="node-guard">GUARD PROXY<span class="node-sub" id="guard-sub">passthrough</span></div>
+      <div class="lane" id="lane-b"></div>
+      <div class="node" id="node-api">ANTHROPIC API<span class="node-sub">claude</span></div>
+    </div>
+    <p class="flow-caption" id="flow-caption">Guard OFF — phantom tool calls pass straight through to the agent.</p>
+  </section>
+
   <section class="panel chart-panel">
     <h2>Token burn per API call <span class="legend">
       <i class="sw productive"></i>productive
@@ -56,6 +69,7 @@
     </span></h2>
     <div id="burn-chart" class="chart-box"><p class="hint">Waiting for a session…</p></div>
     <div id="timeline" class="timeline"></div>
+    <p class="tl-legend">● tool call&nbsp;&nbsp;▲ phantom&nbsp;&nbsp;◆ guard intercept&nbsp;&nbsp;✔ abstention</p>
   </section>
 
   <main>

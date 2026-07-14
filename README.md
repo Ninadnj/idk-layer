@@ -22,14 +22,28 @@ LLM agents sometimes invoke tools that don't exist in their registry (*phantom t
 
 **Zero dependencies.** Node.js ≥ 18, built-in `http` + `fetch` only. Nothing to install.
 
-## Setup
+## Try it in 60 seconds — no API key
+
+```bash
+npm run mock             # terminal 1: a scripted stand-in for the Anthropic API
+npm run start:mock       # terminal 2: the proxy, pointed at the mock
+npm run demo             # terminal 3: the whole 3-act arc, one command
+```
+
+Open `http://localhost:8484` before running the demo. The mock model plays the
+failure deterministically (phantom call → flail with guard OFF, honest refusal
+with guard ON, control task succeeds in both) — the proxy can't tell it from
+the real API, so everything on the dashboard is exercised for real.
+
+## Setup (real API)
 
 ```bash
 export ANTHROPIC_API_KEY=sk-ant-...
 npm start                # proxy + dashboard → http://localhost:8484
+npm run demo             # the full OFF→ON→control arc in one command
 ```
 
-Run scenarios (in a second terminal):
+Or run scenarios individually (in a second terminal):
 
 ```bash
 npm run scenario:a       # "no tool available"  — the main demo bait
@@ -75,6 +89,8 @@ Configuration lives in `config.json` (port, model, pricing per 1M tokens, turn l
 
 `http://localhost:8484` — one page, SSE-driven, zero build step:
 
+- **Flow strip** — AGENT → GUARD PROXY → API with dots traveling on live events. The point of the whole project becomes visible: with the guard ON, a phantom call flashes amber *at the proxy* and never crosses to the agent; with it OFF, the red dot sails straight through.
+- **Verdict banner** — one plain-English sentence when a session ends: what happened, what it cost.
 - **Counters** — total tokens, wasted tokens (+% of session), money burned, phantom calls (+ intercepts/abstentions).
 - **Token-burn chart** — one bar per API call (blue = productive, red = wasted, amber = guard recovery) with a dashed cumulative *$ burned* line. Rebuilt purely from the event feed, so it's identical live and in replay.
 - **Turn timeline** — a strip of glyphs, one per event: `●` tool call, `▲` phantom, `◆` intercept, `✔` abstention. Hover for details. The failure mode reads left-to-right as red triangles; the fix reads as amber-diamond → green check.
@@ -87,8 +103,9 @@ Configuration lives in `config.json` (port, model, pricing per 1M tokens, turn l
 ## Repo layout
 
 ```
-proxy/       server.js (passthrough, SSE, control), guard.js, metering.js, logger.js, replay-cli.js
-agent/       run.js — 6-turn agentic loop + local tool executors
+proxy/       server.js (passthrough, SSE, control), guard.js, metering.js, logger.js,
+             replay-cli.js, mock-upstream.js (scripted no-key stand-in API)
+agent/       run.js — 6-turn agentic loop + local tool executors; demo.js — 3-act arc
 scenarios/   a-no-tool.json, b-distractor.json, c-control.json, d-usage.json
 dashboard/   index.html, app.js, style.css — vanilla JS, no build step
 logs/        session-*.json — every run, replayable

@@ -6,6 +6,9 @@
   "engines": { "node": ">=18" },
   "scripts": {
     "start": "node proxy/server.js",
+    "mock": "node proxy/mock-upstream.js",
+    "start:mock": "ANTHROPIC_API_KEY=mock IDK_UPSTREAM_URL=http://localhost:9999/v1/messages node proxy/server.js",
+    "demo": "node agent/demo.js",
     "scenario:a": "node agent/run.js a",
     "scenario:b": "node agent/run.js b",
     "scenario:c": "node agent/run.js c",

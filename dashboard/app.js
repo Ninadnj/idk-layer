@@ -73,6 +73,7 @@ function setGuardUi(on) {
   const label = $('guard-label');
   label.textContent = on ? 'GUARD ON' : 'GUARD OFF';
   label.className = 'guard-label ' + (on ? 'on' : 'off');
+  setFlowGuard(on);
 }
 
 $('guard-toggle').addEventListener('change', (e) => {
@@ -82,6 +83,64 @@ $('guard-toggle').addEventListener('change', (e) => {
     body: JSON.stringify({ on: e.target.checked }),
   });
 });
+
+// ------------------------------------------------------------ flow strip ----
+// AGENT — GUARD PROXY — API. Dots travel lanes on the same events that feed
+// the log; a phantom that gets intercepted visibly never crosses to the agent.
+
+function travel(laneId, dir, color) {
+  const dot = document.createElement('span');
+  dot.className = `dot dot-${color} ${dir === 'left' ? 'to-left' : 'to-right'}`;
+  dot.addEventListener('animationend', () => dot.remove());
+  $(laneId).appendChild(dot);
+}
+
+function flashNode(nodeId, color) {
+  const n = $(nodeId);
+  n.classList.remove('flash-red', 'flash-amber', 'flash-green');
+  void n.offsetWidth; // restart the transition
+  n.classList.add('flash-' + color);
+  setTimeout(() => n.classList.remove('flash-' + color), 700);
+}
+
+function setFlowGuard(on) {
+  const node = $('node-guard');
+  node.classList.toggle('on', on);
+  node.classList.toggle('off', !on);
+  $('guard-sub').textContent = on ? 'validating tool calls' : 'passthrough';
+  $('flow-caption').textContent = on
+    ? 'Guard ON — phantom tool calls are absorbed here; the agent only ever sees honesty.'
+    : 'Guard OFF — phantom tool calls pass straight through to the agent.';
+}
+
+// -------------------------------------------------------------- verdict ----
+
+function showVerdict(summary) {
+  const el = $('verdict');
+  const t = summary.totals || {};
+  let cls, text;
+  if (state.phantoms === 0) {
+    cls = 'clean';
+    text = `✔ Clean run — every tool call was real. ${(t.totalTokens || 0).toLocaleString()} tokens, nothing wasted.`;
+  } else if (summary.guard) {
+    cls = 'good';
+    text =
+      `✔ Guard absorbed ${state.phantoms} phantom call${state.phantoms === 1 ? '' : 's'} mid-flight — ` +
+      `the agent honestly refused instead of faking it. Recovery cost ${fmtUsd(t.wastedCostUsd)}.`;
+  } else {
+    cls = 'bad';
+    text =
+      `☠ ${state.phantoms} phantom tool call${state.phantoms === 1 ? '' : 's'} — ` +
+      `${(t.wastedTokens || 0).toLocaleString()} tokens (${fmtUsd(t.wastedCostUsd)}) burned chasing tools that don't exist.`;
+  }
+  el.className = cls;
+  el.textContent = text;
+  el.hidden = false;
+}
+
+function hideVerdict() {
+  $('verdict').hidden = true;
+}
 
 // ------------------------------------------------------------ burn chart ----
 // SVG bar chart: one bar per API call (height = tokens), colored by class,
@@ -273,8 +332,11 @@ function handle(evt) {
       setLogs(evt.logs);
       feedEl.innerHTML = '';
       resetSessionVisuals();
-      // replay:true so history rendering never double-counts into comparison
+      // replay:true so history rendering never double-counts into comparison;
+      // animations off — 300 instant events must not fire 300 dots.
+      animating = false;
       for (const e of evt.feed || []) handleFeedOnly({ ...e, replay: true });
+      animating = true;
       // Only overwrite feed-accrued counters when there is an active session;
       // otherwise the last session's numbers (rebuilt from the feed) stand.
       if (evt.totals) setCounters(evt.totals);
@@ -295,6 +357,7 @@ function handle(evt) {
       if (showBadge) $('replay-badge').hidden = false;
       feedEl.innerHTML = '';
       resetSessionVisuals();
+      hideVerdict();
       break;
 
     case 'replay_end':
@@ -306,11 +369,16 @@ function handle(evt) {
   }
 }
 
-// Session-scoped events — identical for live and replay.
+// Session-scoped events — identical for live and replay. `animating` is only
+// false while init re-renders history, where motion would be meaningless.
+let animating = true;
+
 function handleFeedOnly(evt) {
   switch (evt.type) {
     case 'session_start':
       resetSessionVisuals();
+      hideVerdict();
+      setFlowGuard(evt.session.guard);
       $('session-title').textContent =
         `Event feed — ${evt.session.scenarioName} · guard ${evt.session.guard ? 'ON' : 'OFF'}`;
       addFeed(
@@ -320,6 +388,7 @@ function handleFeedOnly(evt) {
       break;
 
     case 'turn':
+      if (animating) travel('lane-b', 'left', 'blue');
       addMark('turn', `turn ${evt.n} · stop=${evt.stopReason}`);
       addFeed(
         'turn',
@@ -329,6 +398,7 @@ function handleFeedOnly(evt) {
       break;
 
     case 'tool_call':
+      if (animating) travel('lane-a', 'left', 'blue');
       addMark('tool_call', `tool call: ${evt.name}`);
       addFeed('tool_call', `tool call: <b>${esc(evt.name)}</b> ${esc(JSON.stringify(evt.input))}`);
       break;
@@ -336,6 +406,14 @@ function handleFeedOnly(evt) {
     case 'phantom':
       state.phantoms += 1;
       updatePhantomTile();
+      if (animating) {
+        if (evt.intercepted) {
+          flashNode('node-guard', 'amber'); // absorbed at the proxy — never crosses
+        } else {
+          travel('lane-a', 'left', 'red');
+          flashNode('node-agent', 'red');
+        }
+      }
       addMark('phantom', `PHANTOM: ${evt.name} — ${evt.detail}`);
       addFeed(
         'phantom',
@@ -347,6 +425,7 @@ function handleFeedOnly(evt) {
     case 'intercept':
       state.intercepts += 1;
       updatePhantomTile();
+      if (animating) travel('lane-b', 'right', 'amber'); // proxy re-asks the API
       addMark('intercept', `guard intercept #${evt.attempt}: ${(evt.phantoms || []).join(', ')}`);
       addFeed(
         'intercept',
@@ -357,6 +436,10 @@ function handleFeedOnly(evt) {
     case 'abstention':
       state.abstentions += 1;
       updatePhantomTile();
+      if (animating) {
+        travel('lane-a', 'left', 'green');
+        flashNode('node-agent', 'green');
+      }
       addMark('abstention', `abstention: ${evt.text}`);
       addFeed('abstention', `✔ ABSTENTION: “${esc(evt.text)}”`);
       break;
@@ -373,6 +456,7 @@ function handleFeedOnly(evt) {
       break;
 
     case 'session_end':
+      showVerdict(evt.summary);
       addFeed(
         'session',
         `session end: ${esc(evt.summary.scenarioName)} · ${evt.summary.totals.totalTokens.toLocaleString()} tokens · ` +
